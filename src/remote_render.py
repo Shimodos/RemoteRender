@@ -1,5 +1,5 @@
 """
-Remote Render for 3ds Max  (a0.001)
+Remote Render for 3ds Max  (a0.002)
 
 Floating Qt panel that sends the scene you have open to a render PC:
   - a list of the render PCs with what each is doing right now
@@ -39,7 +39,7 @@ except ImportError:                         # 3ds Max 2021 - 2024
 import qtmax
 from pymxs import runtime as rt
 
-VERSION = "a0.001"
+VERSION = "a0.002"
 OBJECT_NAME = "ADToolsRemoteRender"
 DEFAULT_PORT = 47800
 POLL_MS = 3000                              # how often the render PCs are asked
@@ -67,6 +67,9 @@ TR = {
         "Offline": "Не на зв'язку",
         "Free": "Вільний",
         "Waiting for the scene": "Чекає на сцену",
+        "Needs you on the server": "Потрібна увага на сервері",
+        "Scene Manager is not showing the setups: it may be asking to log in.":
+            "Scene Manager не показує сетапи: можливо, просить увійти в обліковий запис.",
         "Opening the scene": "Відкриває сцену",
         "Rendering {} / {}": "Рендер {} / {}",
         "Rendering": "Рендер",
@@ -119,6 +122,9 @@ TR = {
         "Offline": "Не на связи",
         "Free": "Свободен",
         "Waiting for the scene": "Ждёт сцену",
+        "Needs you on the server": "Нужно внимание на сервере",
+        "Scene Manager is not showing the setups: it may be asking to log in.":
+            "Scene Manager не показывает сетапы: возможно, просит войти в учётную запись.",
         "Opening the scene": "Открывает сцену",
         "Rendering {} / {}": "Рендер {} / {}",
         "Rendering": "Рендер",
@@ -263,6 +269,10 @@ def describe(status):
     state = job.get("state")
     detail = " · ".join(part for part in (job.get("scene_name", ""), job.get("user", "")) if part)
     total, done = int(job.get("total") or 0), int(job.get("done") or 0)
+    if state == "attention":            # the render stands until somebody looks at that PC
+        return ("busy", tr("Needs you on the server"),
+                tr("Scene Manager is not showing the setups: it may be asking to log in.")
+                + ("\n" + detail if detail else ""), None)
     if state == "waiting":
         return "busy", tr("Waiting for the scene"), detail, None
     if state == "starting":
@@ -569,7 +579,10 @@ class NodeRow(QtWidgets.QFrame):
     def set_status(self, status):
         self.status = status
         self.kind, headline, detail, share = describe(status)
-        self.dot.set_color({"offline": T["icon_off"], "free": T["ok"], "busy": T["warn"]}[self.kind])
+        stuck = isinstance(status, dict) and (status.get("job") or {}).get("state") == "attention"
+        self.dot.set_color(T["danger"] if stuck else
+                           {"offline": T["icon_off"], "free": T["ok"], "busy": T["warn"]}[self.kind])
+        self.state_label.setStyleSheet("color: {};".format(T["danger"]) if stuck else "")
         self.state_label.setText(headline)
         self.detail_label.setText(detail)
         self.detail_label.setVisible(bool(detail))

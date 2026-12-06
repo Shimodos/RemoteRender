@@ -30,7 +30,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "a0.001"
+VERSION = "a0.002"
 DEFAULT_PORT = 47800
 FINGERPRINT_CHUNK = 1024 * 1024             # the first and the last megabyte of the file
 SYNC_TIMEOUT = 60 * 60                      # seconds to wait for the scene to arrive
@@ -152,6 +152,29 @@ class Agent(object):
         return False, "the saved scene did not arrive on this PC in {} minutes".format(
             SYNC_TIMEOUT // 60)
 
+    def read_line(self, line):
+        """Follow the render by what Render-Scene.ps1 prints. Returns the
+        closing message when the line is the last one, else None."""
+        found = re.search(r"3ds Max pid (\d+)", line)
+        if found:
+            with self.lock:
+                self.max_pid = int(found.group(1))
+        found = re.search(r"attention: (.*)", line)
+        if found:                           # somebody has to look at this PC, see Render-Scene.ps1
+            self._update(state="attention", message=found.group(1))
+        found = re.search(r"switched on for render: (\d+)", line)
+        if found:
+            self._update(state="starting", total=int(found.group(1)),
+                         message="Opening the scene in 3ds Max")
+        if "Batch Render pressed" in line:
+            self._update(state="rendering", message="Rendering")
+        found = re.search(r"Rendering \[(.*?)\]\s*\[(\d+)\s*/\s*(\d+)\]", line)
+        if found:
+            self._update(state="rendering", camera=found.group(1), done=int(found.group(2)),
+                         total=int(found.group(3)), message="Rendering")
+        found = re.search(r"\d\d:\d\d:\d\d (DONE|ERROR): (.*)", line)
+        return found.group(2) if found else None
+
     def _run(self, scene, size, mark):
         ok, problem = self._wait_for_scene(scene, size, mark)
         if not ok:
@@ -176,22 +199,7 @@ class Agent(object):
             if not line:
                 continue
             print("  " + line, flush=True)
-            found = re.search(r"3ds Max pid (\d+)", line)
-            if found:
-                with self.lock:
-                    self.max_pid = int(found.group(1))
-            found = re.search(r"switched on for render: (\d+)", line)
-            if found:
-                self._update(total=int(found.group(1)))
-            if "Batch Render pressed" in line:
-                self._update(state="rendering", message="Rendering")
-            found = re.search(r"Rendering \[(.*?)\]\s*\[(\d+)\s*/\s*(\d+)\]", line)
-            if found:
-                self._update(state="rendering", camera=found.group(1), done=int(found.group(2)),
-                             total=int(found.group(3)), message="Rendering")
-            found = re.search(r"\d\d:\d\d:\d\d (DONE|ERROR): (.*)", line)
-            if found:
-                final = found.group(2)
+            final = self.read_line(line) or final
         code = process.wait()
 
         if self.cancelled:

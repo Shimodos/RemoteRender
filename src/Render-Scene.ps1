@@ -26,6 +26,7 @@ param(
     [string] $MaxExe,
     [string] $WorkDir,
     [int] $SceneLoadTimeoutMinutes = 30,
+    [int] $ManagerTimeoutMinutes = 30,
     [int] $RenderTimeoutHours = 48,
     [int] $PollSeconds = 5
 )
@@ -207,15 +208,29 @@ while ($true) {
 }
 Write-Log 'scene is open, Scene Manager window requested'
 
+# The window may come up asking to log in instead of showing the setups (Scene Manager asks
+# for that from time to time). Nothing here can log in for the user, so the script says so
+# -- the line starting with "attention:" is shown in the panel -- and keeps waiting: once
+# somebody logs in on this PC the render goes on by itself.
 $state = $null
-$deadline = (Get-Date).AddMinutes(5)
+$opened = Get-Date
+$deadline = $opened.AddMinutes($ManagerTimeoutMinutes)
+$attention = ''
 while ($true) {
     $state = Get-ManagerState $port
     if ($state -and $state.button -and @($state.rows).Count -gt 0) { break }
     if ($script:max.HasExited) { Complete-Run 3 'error' '3ds Max closed while Scene Manager was opening' }
+    $waited = ((Get-Date) - $opened).TotalSeconds
+    if ($state -and $state.text -match 'There are no setups' -and $waited -gt 45) {
+        Complete-Run 5 'error' 'this scene has no Scene Manager setups'
+    }
+    if ($state -and $state.text -notmatch 'Setup List' -and $waited -gt 20 -and $attention -ne $state.text) {
+        $attention = $state.text
+        Write-Log "attention: Scene Manager is not showing the setups, it may be asking to log in. Window text: $attention"
+    }
     if ((Get-Date) -gt $deadline) {
         $seen = if ($state) { $state.text } else { 'the window could not be reached' }
-        Complete-Run 4 'error' "Scene Manager showed no setups after 5 minutes. Window text: $seen"
+        Complete-Run 4 'error' "Scene Manager showed no setups after $ManagerTimeoutMinutes minutes. Window text: $seen"
     }
     Start-Sleep -Seconds 3
 }

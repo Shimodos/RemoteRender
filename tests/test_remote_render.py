@@ -133,6 +133,33 @@ def pure_checks(mod, agent_mod):
     check("describe: waiting for the file is busy without a share",
           mod.describe({"job": {"state": "waiting", "scene_name": "a.max"}})
           == ("busy", "Waiting for the scene", "a.max", None))
+    kind, headline, detail, share = mod.describe(
+        {"job": {"state": "attention", "scene_name": "a.max", "user": "kate", "message": "x"}})
+    check("describe: a render waiting for somebody at the server says so",
+          kind == "busy" and headline == "Needs you on the server" and "log in" in detail
+          and detail.endswith("a.max · kate") and share is None, (kind, headline, detail))
+
+    agent = agent_mod.Agent("x", "2024")
+    agent.job = {"state": "starting", "done": 0, "total": 0}
+    agent.read_line("17:38:40 3ds Max pid 4242")
+    agent.read_line("17:39:30 attention: Scene Manager is not showing the setups, it may be asking "
+                    "to log in. Window text: Sign in")
+    check("agent: a window that asks to log in turns the job to 'attention'",
+          agent.max_pid == 4242 and agent.job["state"] == "attention"
+          and "Sign in" in agent.job["message"], agent.job)
+    agent.read_line("17:42:01 setups in the scene: 10, switched on for render: 2")
+    check("agent: once the setups show the job goes on", agent.job["state"] == "starting"
+          and agent.job["total"] == 2, agent.job)
+    agent.read_line("17:42:02 Batch Render pressed")
+    agent.read_line("17:44:10 progress: Batch Render Current Task: Rendering [Cam_A][1 / 2] Cancel")
+    check("agent: progress lines give the camera and the count",
+          (agent.job["state"], agent.job["camera"], agent.job["done"], agent.job["total"])
+          == ("rendering", "Cam_A", 1, 2), agent.job)
+    check("agent: the closing line is the message of the job",
+          agent.read_line("17:46:00 DONE: rendered 2 setup(s)") == "rendered 2 setup(s)"
+          and agent.read_line("17:46:00 ERROR: no setup is switched on") == "no setup is switched on"
+          and agent.read_line("17:44:10 progress: nothing") is None)
+
     check("describe: the last job that failed shows why",
           "no setup" in mod.describe({"job": None, "last": {
               "status": "error", "scene_name": "a.max", "message": "no setup is switched on"}})[2])
