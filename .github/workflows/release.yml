@@ -1,0 +1,38 @@
+name: Release
+
+# Builds the .mzp of the panel (a zip archive with mzp.run at its root) and publishes it as a
+# GitHub release when a v* tag is pushed, e.g.  git tag v0.01 && git push origin v0.01
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build the .mzp
+        run: |
+          version=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' src/remote_render.py)
+          test -n "$version"
+          grep -q "$version" installer/panel/install.ms
+          grep -q "$version" installer/panel/mzp.run
+          mkdir stage
+          cp -r installer/panel/. stage/
+          cp src/remote_render.py stage/
+          (cd stage && zip -r ../RemoteRender.mzp .)
+          cp RemoteRender.mzp "RemoteRender_${version//./}.mzp"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" RemoteRender.mzp RemoteRender_*.mzp \
+            --title "Remote Render $VERSION" \
+            --notes "Panel for 3ds Max. Install: drag RemoteRender.mzp onto a 3ds Max viewport. The render PCs are set up from the repository, see the README."

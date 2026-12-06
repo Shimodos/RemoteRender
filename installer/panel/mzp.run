@@ -1,0 +1,5 @@
+name "Remote Render a0.001"
+version 2
+run "install.ms"
+drop "install.ms"
+clear temp on MAX exit

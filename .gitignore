@@ -1,4 +1,5 @@
 runs/
+dist/
 tests/out/
 __pycache__/
 *.log

@@ -18,7 +18,9 @@ Which setups are rendered is decided in the scene: Scene Manager renders the set
 
 ## The panel
 
-Run in 3ds Max from the MAXScript Listener:
+Install: drag `RemoteRender_<version>.mzp` onto a 3ds Max viewport, then Customize > Customize User Interface > Toolbars, category "AD Tools", and drag "Remote Render" onto a toolbar. The package is built with `pwsh tools\build_mzp.ps1` into `dist\`.
+
+Or run it without installing, from the MAXScript Listener:
 
 ```
 python.ExecuteFile @"C:\path\to\RemoteRender\src\remote_render.py"
@@ -103,4 +105,6 @@ Tested on one machine: the panel in 3ds Max 2024 and 2026 (headless), the agent 
 
 The agent installer was tried on that machine without its two elevated steps (the scheduled task and the firewall rule), which are so far untested.
 
-Not done yet: an installer for the panel (toolbar button), a first run across two real machines, a queue per render PC.
+The installer of the panel (`installer\panel\install.ms`) is the one of the other AD Tools panels with the names changed; it was built into the .mzp but not run yet.
+
+Not done yet: a first run across two real machines, a queue per render PC.
