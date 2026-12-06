@@ -68,6 +68,8 @@ Options: `--port` (47800), `--bind` (0.0.0.0), `--max-version` (2024), `--log <f
 powershell -ExecutionPolicy Bypass -File src\Render-Scene.ps1 -ScenePath "D:\Projects\scene.max"
 ```
 
+The script waits 60 seconds between the scene being open and pressing Batch Render (`-SettleSeconds`): on one render PC a render started the second the scene opened aborted in Corona, and the same render started a minute later went through.
+
 Every run writes `run.log` and `result.json` to `%LOCALAPPDATA%\RemoteRender\runs\<time>\`.
 
 | Exit code | Meaning |

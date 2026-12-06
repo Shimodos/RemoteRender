@@ -29,8 +29,10 @@ param(
     [int] $ManagerTimeoutMinutes = 30,
     [int] $RenderTimeoutHours = 48,
     [int] $PollSeconds = 5,
-    # Seconds to wait between the setups showing up and pressing Batch Render.
-    [int] $SettleSeconds = 0
+    # Seconds to wait between the setups showing up and pressing Batch Render. A render started
+    # the second the scene is open was seen to abort in Corona while it parsed the scene
+    # ("An exception occurred while rendering" in Max.log); started 60 s later it went through.
+    [int] $SettleSeconds = 60
 )
 
 $ErrorActionPreference = 'Stop'
