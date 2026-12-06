@@ -32,13 +32,28 @@ python.ExecuteFile @"C:\path\to\RemoteRender\src\remote_render.py"
 
 ## The render PC
 
+Download this repository to the render PC and run `installer\Install-Agent.cmd` (it asks for administrator rights). To give the PC a name of your own: `installer\Install-Agent.cmd Render-01`.
+
+The installer:
+
+1. copies the agent to `C:\ProgramData\RemoteRender\app`;
+2. registers a scheduled task that starts it when the user logs in to Windows;
+3. opens port 47800 in Windows Firewall, only for the Tailscale address range (100.64.0.0/10) and the local subnet;
+4. starts the agent, checks that it answers and prints the line to add to the panel.
+
+Run it again to update. `powershell -ExecutionPolicy Bypass -File installer\Install-Agent.ps1 -Uninstall` (elevated) removes everything. Other options of `Install-Agent.ps1`: `-Port`, `-MaxVersion`, `-AllowFrom`.
+
+The agent runs on the Python that ships with 3ds Max; nothing else to install. It has to run in the session of a logged-in user, because 3ds Max needs a desktop even when minimized, so set Windows to log that user in by itself after a restart. Its log is `%LOCALAPPDATA%\RemoteRender\agent.log`.
+
+There is no password on the agent by default: whoever can reach the port can start and stop renders. The firewall rule is what limits that to your own network.
+
+To run the agent by hand instead:
+
 ```
 "C:\Program Files\Autodesk\3ds Max 2024\Python\python.exe" src\agent.py --name Render-01
 ```
 
-Runs on the Python that ships with 3ds Max; nothing else to install. Options: `--port` (47800), `--bind` (0.0.0.0), `--max-version` (2024), `--token` (a shared secret the panel must send; optional).
-
-It has to run in the session of a logged-in user, because 3ds Max needs a desktop even when minimized.
+Options: `--port` (47800), `--bind` (0.0.0.0), `--max-version` (2024), `--log <file>`, `--token` (a shared secret the panel must send; optional).
 
 `Render-Scene.ps1` also works by itself, for a render on the machine you are at:
 
@@ -83,4 +98,6 @@ Runs the panel inside 3dsmaxbatch against two real agents whose render step is r
 
 Tested on one machine: the panel in 3ds Max 2024 and 2026 (headless), the agent and the render with 3ds Max 2024, Corona and Scene Manager 2.6.3.
 
-Not done yet: an installer for the panel and for the agent (autostart, firewall rule), a first run across two real machines, a queue per render PC.
+The agent installer was tried on that machine without its two elevated steps (the scheduled task and the firewall rule), which are so far untested.
+
+Not done yet: an installer for the panel (toolbar button), a first run across two real machines, a queue per render PC.

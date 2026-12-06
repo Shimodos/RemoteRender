@@ -25,6 +25,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -272,7 +273,11 @@ def main():
     parser.add_argument("--max-version", default="2024")
     parser.add_argument("--token", default=os.environ.get("REMOTE_RENDER_TOKEN", ""),
                         help="shared secret the panel must send (optional)")
+    parser.add_argument("--log", default="", help="write the log to this file instead of the console")
     args = parser.parse_args()
+
+    if args.log:                            # started hidden at logon: there is no console to read
+        sys.stdout = sys.stderr = open(args.log, "a", encoding="utf-8", buffering=1)
 
     Handler.agent = Agent(args.name, args.max_version, args.token)
     server = ThreadingHTTPServer((args.bind, args.port), Handler)
