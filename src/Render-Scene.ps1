@@ -28,7 +28,9 @@ param(
     [int] $SceneLoadTimeoutMinutes = 30,
     [int] $ManagerTimeoutMinutes = 30,
     [int] $RenderTimeoutHours = 48,
-    [int] $PollSeconds = 5
+    [int] $PollSeconds = 5,
+    # Seconds to wait between the setups showing up and pressing Batch Render.
+    [int] $SettleSeconds = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -245,8 +247,14 @@ if ($enabled.Count -eq 0) { Complete-Run 5 'error' 'no setup is switched on for 
 
 # --- 4. press Batch Render ---------------------------------------------------------------------
 
+if ($SettleSeconds -gt 0) {
+    Write-Log "waiting $SettleSeconds s before pressing Batch Render"
+    Start-Sleep -Seconds $SettleSeconds
+    if ($script:max.HasExited) { Complete-Run 7 'error' '3ds Max closed before the render was started' @{ setups = $setupNames } }
+}
+
 $page = Get-ManagerPage $port
-$clicked = Invoke-PageScript $page.webSocketDebuggerUrl $clickScript
+$clicked =Invoke-PageScript $page.webSocketDebuggerUrl $clickScript
 if ($clicked -ne 'clicked') { Complete-Run 6 'error' 'Batch Render button was not found' @{ setups = $setupNames } }
 Write-Log 'Batch Render pressed'
 
