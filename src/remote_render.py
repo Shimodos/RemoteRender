@@ -1,5 +1,5 @@
 """
-Remote Render for 3ds Max  (a0.002)
+Remote Render for 3ds Max  (a0.003)
 
 Floating Qt panel that sends the scene you have open to a render PC:
   - a list of the render PCs with what each is doing right now
@@ -39,7 +39,7 @@ except ImportError:                         # 3ds Max 2021 - 2024
 import qtmax
 from pymxs import runtime as rt
 
-VERSION = "a0.002"
+VERSION = "a0.003"
 OBJECT_NAME = "ADToolsRemoteRender"
 DEFAULT_PORT = 47800
 POLL_MS = 3000                              # how often the render PCs are asked
@@ -280,6 +280,16 @@ def describe(status):
     if total:
         return "busy", tr("Rendering {} / {}").format(done, total), detail, float(done) / total
     return "busy", tr("Rendering"), detail, None
+
+
+def log_text(status):
+    """The last lines of the render's log a render PC sent with its status:
+    of the job running, else of the one that ended last."""
+    if not isinstance(status, dict):
+        return ""
+    job = status.get("job") or status.get("last") or {}
+    lines = job.get("log") or []
+    return "\n".join(str(line) for line in lines[-20:])
 
 
 def who_am_i():
@@ -583,6 +593,8 @@ class NodeRow(QtWidgets.QFrame):
         self.dot.set_color(T["danger"] if stuck else
                            {"offline": T["icon_off"], "free": T["ok"], "busy": T["warn"]}[self.kind])
         self.state_label.setStyleSheet("color: {};".format(T["danger"]) if stuck else "")
+        # Hovering a row shows the last lines of the render's log on that PC.
+        self.setToolTip(log_text(status))
         self.state_label.setText(headline)
         self.detail_label.setText(detail)
         self.detail_label.setVisible(bool(detail))

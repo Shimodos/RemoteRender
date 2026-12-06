@@ -29,6 +29,8 @@ python.ExecuteFile @"C:\path\to\RemoteRender\src\remote_render.py"
 - **Render PCs** — the pencil button opens the list, one `name = address` per line. The address is the PC's IP or name on the network both machines share (for PCs in different places: a mesh VPN such as Tailscale). Port 47800 unless given as `address:port`.
 - **Shared list** — in the same dialog, name a text file in a folder everybody syncs (Dropbox). From then on the panel takes the render PCs from that file, an edit made in any panel is written to it, and a change made by somebody else shows up at the next refresh. Each artist names the file once. When the file cannot be reached the panel shows its last copy and says so.
 - Each row shows a light and a line: free, waiting for the scene, opening the scene, rendering 3 / 10 with the scene and who started it, or offline. Rows refresh every 3 seconds.
+- A row turns red with "Needs you on the server" when Scene Manager there shows something else than the setups, usually its request to log in; the render waits up to 30 minutes and goes on once somebody logs in on that PC.
+- Hovering a row shows the last lines of the render's log on that PC.
 - **Render on …** saves the scene if it has unsaved changes (after asking) and sends it to the PC picked.
 - **Stop the render on …** appears for a busy PC and asks before stopping, naming the scene and its owner.
 - Dark and light theme, interface in English, Ukrainian and Russian.
@@ -78,6 +80,9 @@ Every run writes `run.log` and `result.json` to `%LOCALAPPDATA%\RemoteRender\run
 | 6 | render did not start |
 | 7 | 3ds Max closed during the render |
 | 8 | timed out |
+| 9 | rendered, but the frames were not saved to files |
+
+Before every render the script notes where 3ds Max is about to save the frame, and after the batch it checks that those files are there and new. A batch that ends without its frames is an error, not a success.
 
 ## Requirements
 

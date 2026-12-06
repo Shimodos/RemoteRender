@@ -19,6 +19,21 @@ fn rrFlag name text =
 	close f
 )
 
+-- Before every render: note where 3ds Max is about to save the frame, so that the script
+-- outside can check afterwards that the files are really there.
+fn rrNoteOutput =
+(
+	try
+	(
+		local path = rrRunDir + "\\outputs.log"
+		local f = openFile path mode:"a"
+		if f == undefined do f = createFile path
+		format "%|%\n" (rendSaveFile as string) rendOutputFilename to:f
+		close f
+	)
+	catch ()
+)
+
 fn rrTick s e =
 (
 	if rrState == "init" then
@@ -73,6 +88,9 @@ if rrScene == undefined or rrRunDir == undefined then
 )
 else
 (
+	callbacks.removeScripts id:#remoteRender
+	callbacks.addScript #preRender "rrNoteOutput()" id:#remoteRender
+
 	rrTimer = dotNetObject "System.Windows.Forms.Timer"
 	rrTimer.Interval = 3000
 	dotNet.addEventHandler rrTimer "Tick" rrTick

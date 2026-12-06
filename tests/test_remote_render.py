@@ -160,6 +160,11 @@ def pure_checks(mod, agent_mod):
           and agent.read_line("17:46:00 ERROR: no setup is switched on") == "no setup is switched on"
           and agent.read_line("17:44:10 progress: nothing") is None)
 
+    check("log: the lines of the job running, else of the last one, none when offline",
+          mod.log_text({"job": {"log": ["a", "b"]}, "last": {"log": ["old"]}}) == "a\nb"
+          and mod.log_text({"job": None, "last": {"log": ["old"]}}) == "old"
+          and mod.log_text(None) == "" and mod.log_text({"job": None, "last": None}) == "")
+
     check("describe: the last job that failed shows why",
           "no setup" in mod.describe({"job": None, "last": {
               "status": "error", "scene_name": "a.max", "message": "no setup is switched on"}})[2])

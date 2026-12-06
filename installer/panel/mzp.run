@@ -1,4 +1,4 @@
-name "Remote Render a0.002"
+name "Remote Render a0.003"
 version 2
 run "install.ms"
 drop "install.ms"

@@ -17,7 +17,7 @@
 .NOTES
     Exit codes: 0 rendered, 2 bad arguments, 3 3ds Max or the scene did not open,
     4 Scene Manager window not ready, 5 no setup is switched on, 6 render did not start,
-    7 3ds Max died during the render, 8 timed out.
+    7 3ds Max died during the render, 8 timed out, 9 rendered but the frames were not saved.
 #>
 [CmdletBinding()]
 param(
@@ -297,4 +297,34 @@ while ($true) {
     Start-Sleep -Seconds $PollSeconds
 }
 
-Complete-Run 0 'done' "rendered $total setup(s)" @{ setups = $setupNames; rendered = $total }
+# --- 6. are the frames there? ------------------------------------------------------------------
+
+# The progress window closing only says that Scene Manager is done. bootstrap.ms noted, before
+# every render, where 3ds Max was about to save the frame: check those files.
+$expected = @()
+$notSaving = 0
+$outputsLog = Join-Path $runDir 'outputs.log'
+if (Test-Path -LiteralPath $outputsLog) {
+    foreach ($line in (Get-Content -LiteralPath $outputsLog)) {
+        $parts = $line -split '\|', 2
+        if ($parts.Count -lt 2) { continue }
+        if ($parts[0] -ne 'true' -or -not $parts[1].Trim()) { $notSaving++; continue }
+        if ($expected -notcontains $parts[1].Trim()) { $expected += $parts[1].Trim() }
+    }
+}
+$missing = @()
+foreach ($file in $expected) {
+    $item = Get-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    if ($item -and $item.LastWriteTime -ge $started) { Write-Log "output: saved    $file" }
+    else { $missing += $file; Write-Log "output: MISSING  $file" }
+}
+if ($notSaving) { Write-Log "output: $notSaving render(s) ran with saving to a file switched off in 3ds Max" }
+$files = @{ setups = $setupNames; rendered = $total; outputs = $expected; missing = $missing }
+
+if ($missing.Count) {
+    Complete-Run 9 'error' "rendered, but $($missing.Count) of $($expected.Count) frames were not saved, e.g. $($missing[0])" $files
+}
+if (-not $expected.Count) {
+    Complete-Run 9 'error' "rendered $total setup(s), but 3ds Max was not saving the frames to files" $files
+}
+Complete-Run 0 'done' "rendered $total setup(s), $($expected.Count) frame(s) saved" $files

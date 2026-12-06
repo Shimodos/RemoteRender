@@ -30,11 +30,12 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "a0.002"
+VERSION = "a0.003"
 DEFAULT_PORT = 47800
 FINGERPRINT_CHUNK = 1024 * 1024             # the first and the last megabyte of the file
 SYNC_TIMEOUT = 60 * 60                      # seconds to wait for the scene to arrive
 SYNC_POLL = 5
+LOG_LINES = 40                              # of the render's log kept with a job
 HERE = os.path.dirname(os.path.abspath(__file__))
 RENDER_SCRIPT = os.path.join(HERE, "Render-Scene.ps1")
 CREATE_NO_WINDOW = 0x08000000
@@ -200,6 +201,9 @@ class Agent(object):
                 continue
             print("  " + line, flush=True)
             final = self.read_line(line) or final
+            with self.lock:                 # the last lines travel to the panel with the status
+                if self.job is not None:
+                    self.job["log"] = (self.job.get("log", []) + [line])[-LOG_LINES:]
         code = process.wait()
 
         if self.cancelled:
