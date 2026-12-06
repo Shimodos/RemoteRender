@@ -29,7 +29,7 @@ python.ExecuteFile @"C:\path\to\RemoteRender\src\remote_render.py"
 - **Render PCs** — the pencil button opens the list, one `name = address` per line. The address is the PC's IP or name on the network both machines share (for PCs in different places: a mesh VPN such as Tailscale). Port 47800 unless given as `address:port`.
 - **Shared list** — in the same dialog, name a text file in a folder everybody syncs (Dropbox). From then on the panel takes the render PCs from that file, an edit made in any panel is written to it, and a change made by somebody else shows up at the next refresh. Each artist names the file once. When the file cannot be reached the panel shows its last copy and says so.
 - Each row shows a light and a line: free, waiting for the scene, opening the scene, rendering 3 / 10 with the scene and who started it, or offline. Rows refresh every 3 seconds.
-- A row turns red with "Needs you on the server" when Scene Manager there shows something else than the setups, usually its request to log in; the render waits up to 30 minutes and goes on once somebody logs in on that PC.
+- A row turns red with "Needs you on the server" when Scene Manager there shows something else than the setups, usually its request to log in; the render waits up to 30 minutes and goes on once somebody logs in on that PC. The artist who started that render also gets a Windows notification from the panel, repeated every 5 minutes while the PC still waits.
 - Hovering a row shows the last lines of the render's log on that PC.
 - **Render on …** saves the scene if it has unsaved changes (after asking) and sends it to the PC picked.
 - **Stop the render on …** appears for a busy PC and asks before stopping, naming the scene and its owner.

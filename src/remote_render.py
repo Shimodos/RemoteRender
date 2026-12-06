@@ -1,5 +1,5 @@
 """
-Remote Render for 3ds Max  (a0.005)
+Remote Render for 3ds Max  (a0.006)
 
 Floating Qt panel that sends the scene you have open to a render PC:
   - a list of the render PCs with what each is doing right now
@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -39,11 +40,12 @@ except ImportError:                         # 3ds Max 2021 - 2024
 import qtmax
 from pymxs import runtime as rt
 
-VERSION = "a0.005"
+VERSION = "a0.006"
 OBJECT_NAME = "ADToolsRemoteRender"
 DEFAULT_PORT = 47800
 POLL_MS = 3000                              # how often the render PCs are asked
 HTTP_TIMEOUT = 3                            # seconds; a PC that is silent longer reads as offline
+ALERT_REPEAT = 300                          # seconds between reminders that a server waits for a login
 FINGERPRINT_CHUNK = 1024 * 1024
 Qt = QtCore.Qt
 
@@ -70,6 +72,10 @@ TR = {
         "Needs you on the server": "Потрібна увага на сервері",
         "Scene Manager is not showing the setups: it may be asking to log in.":
             "Scene Manager не показує сетапи: можливо, просить увійти в обліковий запис.",
+        "Remote Render: needs you on the server": "Remote Render: потрібна увага на сервері",
+        "{}: Scene Manager asks to log in. Sign in on the server, the render goes on.":
+            "{}: Scene Manager просить увійти. Зайдіть на сервер і пройдіть авторизацію, "
+            "рендер продовжиться сам.",
         "Opening the scene": "Відкриває сцену",
         "Rendering {} / {}": "Рендер {} / {}",
         "Rendering": "Рендер",
@@ -125,6 +131,10 @@ TR = {
         "Needs you on the server": "Нужно внимание на сервере",
         "Scene Manager is not showing the setups: it may be asking to log in.":
             "Scene Manager не показывает сетапы: возможно, просит войти в учётную запись.",
+        "Remote Render: needs you on the server": "Remote Render: нужно внимание на сервере",
+        "{}: Scene Manager asks to log in. Sign in on the server, the render goes on.":
+            "{}: Scene Manager просит войти. Зайдите на сервер и пройдите авторизацию, "
+            "рендер продолжится сам.",
         "Opening the scene": "Открывает сцену",
         "Rendering {} / {}": "Рендер {} / {}",
         "Rendering": "Рендер",
@@ -294,6 +304,13 @@ def log_text(status):
 
 def who_am_i():
     return os.environ.get("USERNAME") or os.environ.get("COMPUTERNAME") or "?"
+
+
+def needs_me(status, me):
+    """True while a render this user started stands on a render PC until
+    somebody looks at it (Scene Manager there asks to log in)."""
+    job = status.get("job") if isinstance(status, dict) else None
+    return bool(job) and job.get("state") == "attention" and job.get("user") == me
 
 
 # ---------------------------------------------------------------------------
@@ -796,6 +813,10 @@ class RemoteRenderDockWidget(QtWidgets.QDockWidget):
         self._saved_min_height = 0
         self._saved_max_height = 16777215
 
+        self._alerted = {}                  # address -> when its login request was last announced
+        self._tray = None                   # made with the first notification
+        self.notified = []                  # (title, text) of the notifications shown
+
         self._poller = Poller(self)
         self._poller.token = load_text("token")
         self._poller.answered.connect(self._answered)
@@ -1014,6 +1035,28 @@ class RemoteRenderDockWidget(QtWidgets.QDockWidget):
         if row is not None:
             row.set_status(status)
             self._sync()
+            self._alert(address, row.name, status)
+
+    def _alert(self, address, name, status):
+        """A Windows notification when a render of mine waits for me on a
+        render PC; repeated every ALERT_REPEAT seconds while it still waits."""
+        if not needs_me(status, who_am_i()):
+            self._alerted.pop(address, None)
+            return
+        if time.time() - self._alerted.get(address, 0) < ALERT_REPEAT:
+            return
+        self._alerted[address] = time.time()
+        text = tr("{}: Scene Manager asks to log in. Sign in on the server, the render goes on.").format(name)
+        self.say(text)
+        self.notify(tr("Remote Render: needs you on the server"), text)
+
+    def notify(self, title, text):
+        if self._tray is None:
+            self._tray = QtWidgets.QSystemTrayIcon(make_icon("send", T["accent"], 32), self)
+            self._tray.setToolTip("Remote Render")
+        self._tray.show()
+        self._tray.showMessage(title, text, QtWidgets.QSystemTrayIcon.Warning, 20000)
+        self.notified.append((title, text))
 
     def select(self, address):
         self.selected = address
@@ -1166,6 +1209,8 @@ class RemoteRenderDockWidget(QtWidgets.QDockWidget):
 
     def closeEvent(self, event):
         self._timer.stop()
+        if self._tray is not None:
+            self._tray.hide()
         save_geometry(self)
         super(RemoteRenderDockWidget, self).closeEvent(event)
 

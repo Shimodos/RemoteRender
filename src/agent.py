@@ -31,7 +31,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "a0.005"
+VERSION = "a0.006"
 DEFAULT_PORT = 47800
 FINGERPRINT_CHUNK = 1024 * 1024             # the first and the last megabyte of the file
 SYNC_TIMEOUT = 60 * 60                      # seconds to wait for the scene to arrive

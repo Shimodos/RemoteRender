@@ -1,4 +1,4 @@
--- Remote Render a0.005 -- installer of the panel
+-- Remote Render a0.006 -- installer of the panel
 -- 1) Copies remote_render.py into <userscripts>\python (a directory searched by
 --    python.ExecuteFile, per Autodesk docs "Executing Python from MAXScript").
 -- 2) Copies the multi-resolution PNG icons into <usericons>\Dark|Light.
@@ -48,7 +48,7 @@
             python.ExecuteFile ((getDir #userScripts) + "\\python\\remote_render.py")
         )
 
-        messageBox ("Remote Render a0.005 installed.\n\n" +
+        messageBox ("Remote Render a0.006 installed.\n\n" +
                     "Script copied to:\n" + dstFile + "\n\n" +
                     "Customize > Customize User Interface > Toolbars,\n" +
                     "Category: \"AD Tools\", drag \"Remote Render\" onto a toolbar.") \

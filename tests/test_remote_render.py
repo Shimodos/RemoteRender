@@ -263,6 +263,26 @@ def panel_checks(mod, agent_mod, free_agent, busy_agent):
     check("agent: a second job is refused while the first runs, naming who holds the PC",
           code == 409 and answer["job"]["user"] == mod.who_am_i(), (code, answer))
 
+    # A render of mine that waits for a login on the server is announced, once.
+    me = mod.who_am_i()
+    mine = {"job": {"state": "attention", "user": me, "scene_name": "a.max"}}
+    check("needs_me: only my own render that waits for somebody",
+          mod.needs_me(mine, me)
+          and not mod.needs_me({"job": {"state": "attention", "user": "kate"}}, me)
+          and not mod.needs_me({"job": {"state": "rendering", "user": me}}, me)
+          and not mod.needs_me({"job": None}, me) and not mod.needs_me(None, me))
+    panel._alert(free, "Render-01", {"job": {"state": "attention", "user": "kate"}})
+    check("panel: somebody else's login request is not announced to me", panel.notified == [])
+    panel._alert(free, "Render-01", mine)
+    panel._alert(free, "Render-01", mine)
+    check("panel: my render waiting for a login is announced once, naming the PC",
+          len(panel.notified) == 1 and "Render-01" in panel.notified[0][1]
+          and "Sign in" in panel.notified[0][1], panel.notified)
+    panel._alert(free, "Render-01", {"job": {"state": "rendering", "user": me}})
+    panel._alert(free, "Render-01", mine)
+    check("panel: it is announced again when it comes back after the render went on",
+          len(panel.notified) == 2, panel.notified)
+
     # A changed scene is saved first, when the user agrees.
     rt.Box()
     rt.setSaveRequired(True)
