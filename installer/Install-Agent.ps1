@@ -27,6 +27,8 @@ param(
     [string[]] $AllowFrom = @('100.64.0.0/10', 'LocalSubnet'),
     [string] $InstallDir = (Join-Path $env:ProgramData 'RemoteRender'),
     [string] $User,
+    [string] $Address,
+    [string] $SharedList,
     [switch] $Uninstall,
     [switch] $NoAutostart,
     [switch] $NoFirewall,
@@ -177,21 +179,41 @@ if (-not $NoStart) {
 
 # --- what to type into the panel ---------------------------------------------------------------
 
-$address = $null
-$tailscale = Get-Command tailscale -ErrorAction SilentlyContinue
-$tailscaleExe = if ($tailscale) { $tailscale.Source } else { 'C:\Program Files\Tailscale\tailscale.exe' }
-if (Test-Path -LiteralPath $tailscaleExe) {
-    try { $address = (& $tailscaleExe ip -4 2>$null | Select-Object -First 1) } catch { }
+$address = $Address
+if (-not $address) {
+    $tailscale = Get-Command tailscale -ErrorAction SilentlyContinue
+    $tailscaleExe = if ($tailscale) { $tailscale.Source } else { 'C:\Program Files\Tailscale\tailscale.exe' }
+    if (Test-Path -LiteralPath $tailscaleExe) {
+        try { $address = (& $tailscaleExe ip -4 2>$null | Select-Object -First 1) } catch { }
+    }
 }
 Say ''
 if ($address) {
     $suffix = if ($Port -ne 47800) { ":$Port" } else { '' }
-    Say 'Add this line to the list of render PCs in the Remote Render panel:'
-    Say "    $Name = $address$suffix"
+    $line = "$Name = $address$suffix"
+    if ($SharedList) {
+        # The list everybody's panel reads: put this PC into it, replacing its earlier line.
+        $kept = @()
+        if (Test-Path -LiteralPath $SharedList) {
+            $kept = @(Get-Content -LiteralPath $SharedList -Encoding UTF8 |
+                    Where-Object { ($_ -split '=', 2)[0].Trim() -ne $Name })
+        }
+        else {
+            $kept = @('# Remote Render: the render PCs, one per line:  name = address')
+        }
+        Set-Content -LiteralPath $SharedList -Value ($kept + $line) -Encoding UTF8
+        Say "added to the shared list $SharedList :"
+        Say "    $line"
+    }
+    else {
+        Say 'Add this line to the list of render PCs in the Remote Render panel:'
+        Say "    $line"
+    }
 }
 else {
     Say 'Tailscale was not found on this PC. In the Remote Render panel add a line'
     Say "    $Name = <the address of this PC on the network shared with the workstations>"
+    if ($SharedList) { Say 'The shared list was not changed: run again with -Address <address>.' }
 }
 Say ''
 Say 'Windows has to log this user in by itself after a restart, or the agent will not start'

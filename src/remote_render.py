@@ -91,6 +91,11 @@ TR = {
         "Stop": "Зупинити",
         "Stopped on {}": "Зупинено на {}",
         "One PC per line:  name = address": "По одному на рядок:  назва = адреса",
+        "Shared list: a file in a synced folder, the same for everyone (optional)":
+            "Спільний список: файл у синхронізованій папці, один для всіх (необов'язково)",
+        "Browse": "Огляд",
+        "The shared list could not be read: {}": "Не вдалося прочитати спільний список: {}",
+        "The shared list could not be saved: {}": "Не вдалося зберегти спільний список: {}",
         "Save": "Зберегти",
         "Interface language": "Мова інтерфейсу",
         "Switch to the light theme": "Світла тема",
@@ -138,6 +143,11 @@ TR = {
         "Stop": "Остановить",
         "Stopped on {}": "Остановлено на {}",
         "One PC per line:  name = address": "По одному на строку:  имя = адрес",
+        "Shared list: a file in a synced folder, the same for everyone (optional)":
+            "Общий список: файл в синхронизируемой папке, один для всех (необязательно)",
+        "Browse": "Обзор",
+        "The shared list could not be read: {}": "Не удалось прочитать общий список: {}",
+        "The shared list could not be saved: {}": "Не удалось сохранить общий список: {}",
         "Save": "Сохранить",
         "Interface language": "Язык интерфейса",
         "Switch to the light theme": "Светлая тема",
@@ -190,6 +200,21 @@ def parse_nodes(text):
 
 def format_nodes(nodes):
     return "\n".join("{} = {}".format(name, address) for name, address in nodes)
+
+
+SHARED_HEADER = "# Remote Render: the render PCs, one per line:  name = address\n"
+
+
+def read_shared(path):
+    """The list of render PCs everybody shares: a text file in a synced
+    folder, in the same 'name = address' form."""
+    with open(path, encoding="utf-8-sig") as handle:
+        return parse_nodes(handle.read())
+
+
+def write_shared(path, nodes):
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(SHARED_HEADER + format_nodes(nodes) + "\n")
 
 
 def node_url(address, path):
@@ -348,6 +373,13 @@ QPlainTextEdit {
     selection-background-color: @accent@; selection-color: @accent_text@;
 }
 QPlainTextEdit:focus { border: 1px solid @accent@; }
+QLineEdit {
+    background-color: @window@; color: @text@;
+    border: 1px solid @border@; border-radius: 6px;
+    padding: 4px 6px; font: 12px "Segoe UI";
+    selection-background-color: @accent@; selection-color: @accent_text@;
+}
+QLineEdit:focus { border: 1px solid @accent@; }
 """
 
 TITLEBAR_STYLE = """
@@ -640,17 +672,31 @@ class CustomDockWidgetTitleBar(QtWidgets.QWidget):
 class NodesDialog(QtWidgets.QDialog):
     """The list of render PCs as plain text: one 'name = address' per line."""
 
-    def __init__(self, nodes, parent=None):
+    def __init__(self, nodes, shared="", parent=None):
         super(NodesDialog, self).__init__(parent)
         self.setObjectName("root")
         self.setWindowTitle(tr("Render PCs"))
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        self.resize(360, 240)
+        self.resize(400, 320)
+        self._loaded = shared               # the shared file the text was last read from
 
         hint = QtWidgets.QLabel(tr("One PC per line:  name = address"))
         hint.setObjectName("caption")
         self.edit = QtWidgets.QPlainTextEdit()
         self.edit.setPlainText(format_nodes(nodes))
+
+        shared_hint = QtWidgets.QLabel(tr("Shared list: a file in a synced folder, the same for everyone (optional)"))
+        shared_hint.setObjectName("caption")
+        shared_hint.setWordWrap(True)
+        self.path_edit = QtWidgets.QLineEdit(shared)
+        self.path_edit.editingFinished.connect(self._path_changed)
+        browse = Button(tr("Browse"))
+        browse.clicked.connect(self._browse)
+        path_row = QtWidgets.QHBoxLayout()
+        path_row.setSpacing(6)
+        path_row.addWidget(self.path_edit, 1)
+        path_row.addWidget(browse)
+
         save = Button(tr("Save"))
         save.setObjectName("primary")
         save.clicked.connect(self.accept)
@@ -665,12 +711,36 @@ class NodesDialog(QtWidgets.QDialog):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
         layout.addWidget(hint)
-        layout.addWidget(self.edit)
+        layout.addWidget(self.edit, 1)
+        layout.addWidget(shared_hint)
+        layout.addLayout(path_row)
         layout.addLayout(buttons)
         self.setStyleSheet(themed(STYLESHEET))
 
     def nodes(self):
         return parse_nodes(self.edit.toPlainText())
+
+    def shared_path(self):
+        return self.path_edit.text().strip().strip('"')
+
+    def _path_changed(self):
+        """A shared file that already exists is shown, not overwritten with
+        whatever list happens to be in the box."""
+        path = self.shared_path()
+        if path and path != self._loaded and os.path.isfile(path):
+            try:
+                self.edit.setPlainText(format_nodes(read_shared(path)))
+                self._loaded = path
+            except (OSError, ValueError):
+                pass
+
+    def _browse(self):
+        path, _filter = QtWidgets.QFileDialog.getSaveFileName(
+            self, tr("Render PCs"), self.shared_path() or "remote_render_nodes.txt",
+            "Text (*.txt)", "", QtWidgets.QFileDialog.DontConfirmOverwrite)
+        if path:
+            self.path_edit.setText(os.path.normpath(path))
+            self._path_changed()
 
 
 def run_modal(dialog):
@@ -684,7 +754,10 @@ class RemoteRenderDockWidget(QtWidgets.QDockWidget):
         self.setWindowTitle("Remote Render {}".format(VERSION))
         self.setAttribute(Qt.WA_DeleteOnClose)
 
-        self.nodes = load_nodes()           # [(name, address)]
+        self.shared_path = load_text("shared_list")     # the list everybody shares, if any
+        self._shared_stamp = None           # when that file was last changed, as of the last read
+        self._shared_problem = ""
+        self.nodes = self._read_nodes()     # [(name, address)]
         self.rows = {}                      # address -> NodeRow
         self.selected = load_text("selected")
         # "auto" follows the 3ds Max colour scheme; the title bar button
@@ -709,8 +782,62 @@ class RemoteRenderDockWidget(QtWidgets.QDockWidget):
         self.setTitleBarWidget(CustomDockWidgetTitleBar(self))
         self.apply_theme()
         self._build_rows()
+        self._say_shared_problem()
         self.poll()
         self._timer.start()
+
+    # -- the list of render PCs ---------------------------------------------
+    def _read_nodes(self):
+        """The shared list when one is set and can be read, else the list
+        kept on this PC -- which is also where a copy of the shared one is
+        kept for the times its file cannot be reached."""
+        self._shared_problem = ""
+        if self.shared_path:
+            try:
+                nodes = read_shared(self.shared_path)
+                self._shared_stamp = os.path.getmtime(self.shared_path)
+                save_nodes(nodes)
+                return nodes
+            except (OSError, ValueError) as error:
+                self._shared_problem = str(error)
+                self._shared_stamp = None
+        return load_nodes()
+
+    def _say_shared_problem(self):
+        if self._shared_problem:
+            self.say(tr("The shared list could not be read: {}").format(self._shared_problem))
+
+    def _follow_shared(self):
+        """Somebody else changed the shared list: show it."""
+        if not self.shared_path:
+            return
+        try:
+            stamp = os.path.getmtime(self.shared_path)
+        except OSError:
+            stamp = None
+        if stamp != self._shared_stamp:
+            self.nodes = self._read_nodes()
+            self._build_rows()
+            self._say_shared_problem()
+
+    def apply_nodes(self, nodes, shared_path):
+        """Take the list as edited in the dialog: into the shared file when
+        one is named, and always into the copy on this PC."""
+        self.shared_path = shared_path
+        save_text("shared_list", shared_path)
+        save_nodes(nodes)
+        problem = ""
+        if shared_path:
+            try:
+                write_shared(shared_path, nodes)
+            except OSError as error:
+                problem = tr("The shared list could not be saved: {}").format(error)
+        self.nodes = self._read_nodes()
+        self._build_rows()
+        self.say(problem)
+        if not problem:
+            self._say_shared_problem()
+        self.poll()
 
     # -- UI -----------------------------------------------------------------
     def initUI(self):
@@ -854,6 +981,7 @@ class RemoteRenderDockWidget(QtWidgets.QDockWidget):
     # -- the render PCs -----------------------------------------------------
     def poll(self):
         self._sync_scene()
+        self._follow_shared()
         self._poller.ask([address for _name, address in self.nodes])
 
     def _answered(self, address, status):
@@ -868,12 +996,9 @@ class RemoteRenderDockWidget(QtWidgets.QDockWidget):
         self._sync()
 
     def edit_nodes(self):
-        dialog = NodesDialog(self.nodes, self)
+        dialog = NodesDialog(self.nodes, self.shared_path, self)
         if run_modal(dialog):
-            self.nodes = dialog.nodes()
-            save_nodes(self.nodes)
-            self._build_rows()
-            self.poll()
+            self.apply_nodes(dialog.nodes(), dialog.shared_path())
 
     def say(self, text):
         self.status_label.setText(text)

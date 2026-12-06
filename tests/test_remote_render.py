@@ -287,6 +287,54 @@ def panel_checks(mod, agent_mod, free_agent, busy_agent):
     os.remove(scene)
 
 
+def shared_checks(mod):
+    """The list of render PCs kept in one file for everybody."""
+    path = os.path.join(OUT, "shared_nodes.txt")
+    a, b, c = ("127.0.0.1:{}".format(p) for p in (FREE_PORT, DEAD_PORT, BUSY_PORT))
+    with open(path, "w", encoding="utf-8-sig") as handle:       # with a BOM, as PowerShell writes it
+        handle.write("# the render PCs\nA = {}\nB = {}\n".format(a, b))
+    mod.save_text("language", "en")
+    mod.save_text("shared_list", path)
+    mod.save_nodes([("Old", "10.0.0.9")])
+    mod.main()
+    panel = mod.panel
+    check("shared list: the panel shows the PCs of the file, not its own old list",
+          list(panel.rows) == [a, b] and panel.rows[a].name == "A", list(panel.rows))
+    check("shared list: a copy is kept on this PC", mod.load_nodes() == [("A", a), ("B", b)])
+
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write("C = {}\n".format(c))
+    os.utime(path, (time.time() + 5, time.time() + 5))
+    panel.poll()
+    check("shared list: a PC somebody else added shows up at the next refresh",
+          list(panel.rows) == [a, b, c], list(panel.rows))
+
+    panel.apply_nodes([("Solo", a)], path)
+    check("shared list: an edit in the panel is written to the file",
+          mod.read_shared(path) == [("Solo", a)] and list(panel.rows) == [a]
+          and open(path, encoding="utf-8").read().startswith("#"), open(path, encoding="utf-8").read())
+
+    dialog = mod.NodesDialog([("Mine", "1.1.1.1")], "", panel)
+    dialog.path_edit.setText(path)
+    dialog._path_changed()
+    check("shared list: naming an existing file shows its PCs instead of overwriting it",
+          dialog.nodes() == [("Solo", a)] and dialog.shared_path() == path, dialog.nodes())
+    dialog.deleteLater()
+
+    os.remove(path)
+    mod.main()
+    panel = mod.panel
+    check("shared list: when the file cannot be reached the copy is shown and the panel says so",
+          list(panel.rows) == [a] and panel.status_label.text().startswith(
+              "The shared list could not be read"), (list(panel.rows), panel.status_label.text()))
+
+    panel.apply_nodes([("Solo", a)], "")
+    check("shared list: without a file the panel is back to its own list",
+          mod.load_text("shared_list") == "" and list(panel.rows) == [a]
+          and panel.status_label.text() == "")
+    panel.close()
+
+
 try:
     QtCore.QSettings("AD Tools", os.environ["REMOTE_RENDER_SETTINGS"]).clear()
     rt.python.ExecuteFile(SRC)
@@ -307,6 +355,7 @@ try:
     pure_checks(mod, agent_mod)
     agent_checks(mod, agent_mod, free_agent)
     panel_checks(mod, agent_mod, free_agent, busy_agent)
+    shared_checks(mod)
     for server in servers:
         server.shutdown()
 except Exception:

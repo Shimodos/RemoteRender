@@ -25,6 +25,7 @@ python.ExecuteFile @"C:\path\to\RemoteRender\src\remote_render.py"
 ```
 
 - **Render PCs** — the pencil button opens the list, one `name = address` per line. The address is the PC's IP or name on the network both machines share (for PCs in different places: a mesh VPN such as Tailscale). Port 47800 unless given as `address:port`.
+- **Shared list** — in the same dialog, name a text file in a folder everybody syncs (Dropbox). From then on the panel takes the render PCs from that file, an edit made in any panel is written to it, and a change made by somebody else shows up at the next refresh. Each artist names the file once. When the file cannot be reached the panel shows its last copy and says so.
 - Each row shows a light and a line: free, waiting for the scene, opening the scene, rendering 3 / 10 with the scene and who started it, or offline. Rows refresh every 3 seconds.
 - **Render on …** saves the scene if it has unsaved changes (after asking) and sends it to the PC picked.
 - **Stop the render on …** appears for a busy PC and asks before stopping, naming the scene and its owner.
@@ -41,7 +42,9 @@ The installer:
 3. opens port 47800 in Windows Firewall, only for the Tailscale address range (100.64.0.0/10) and the local subnet;
 4. starts the agent, checks that it answers and prints the line to add to the panel.
 
-Run it again to update. `powershell -ExecutionPolicy Bypass -File installer\Install-Agent.ps1 -Uninstall` (elevated) removes everything. Other options of `Install-Agent.ps1`: `-Port`, `-MaxVersion`, `-AllowFrom`.
+With a second argument the installer also puts the PC into the shared list, so it appears in everybody's panel: `installer\Install-Agent.cmd Render-01 "D:\Shared\remote_render_nodes.txt"`. The address written is the PC's Tailscale address; without Tailscale pass it yourself with `Install-Agent.ps1 -Address`.
+
+Run it again to update. `powershell -ExecutionPolicy Bypass -File installer\Install-Agent.ps1 -Uninstall` (elevated) removes everything. Other options of `Install-Agent.ps1`: `-Port`, `-MaxVersion`, `-AllowFrom`, `-Address`, `-SharedList`.
 
 The agent runs on the Python that ships with 3ds Max; nothing else to install. It has to run in the session of a logged-in user, because 3ds Max needs a desktop even when minimized, so set Windows to log that user in by itself after a restart. Its log is `%LOCALAPPDATA%\RemoteRender\agent.log`.
 
