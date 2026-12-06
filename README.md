@@ -1,23 +1,50 @@
 # RemoteRender
 
-Start a Pulze Scene Manager batch render in 3ds Max on a machine nobody is sitting at.
+Send the scene you have open in 3ds Max to a render PC and have it rendered there through Pulze Scene Manager, without logging in to that PC.
 
-The goal is to launch renders on remote render PCs from the workstation, without logging in to them by hand. This first piece is the part that runs on the render PC: one command that takes a scene and renders it.
+Several artists share a few render PCs. Each opens the panel, sees which PCs are free and who holds the busy ones, picks one and presses Render.
 
-## What it does
+## How it fits together
+
+| Part | Runs on | What it does |
+|---|---|---|
+| `src/remote_render.py` | the artist's 3ds Max | panel: list of render PCs with live status, Render and Stop buttons |
+| `src/agent.py` | each render PC | small HTTP service: takes a render request, reports status, one job at a time |
+| `src/Render-Scene.ps1` + `src/bootstrap.ms` | each render PC | opens its own minimized 3ds Max, presses Batch Render in Scene Manager, waits, closes 3ds Max |
+
+The scene and its assets are expected at the same path on every machine (a shared Dropbox folder with the same drive letter). The panel sends the path plus a fingerprint of the saved file; the render PC waits until its copy matches before it opens the scene, so a render never starts on the previous version.
+
+Which setups are rendered is decided in the scene: Scene Manager renders the setups whose render switch (the teapot) is on. Nothing here changes that choice.
+
+## The panel
+
+Run in 3ds Max from the MAXScript Listener:
+
+```
+python.ExecuteFile @"C:\path\to\RemoteRender\src\remote_render.py"
+```
+
+- **Render PCs** — the pencil button opens the list, one `name = address` per line. The address is the PC's IP or name on the network both machines share (for PCs in different places: a mesh VPN such as Tailscale). Port 47800 unless given as `address:port`.
+- Each row shows a light and a line: free, waiting for the scene, opening the scene, rendering 3 / 10 with the scene and who started it, or offline. Rows refresh every 3 seconds.
+- **Render on …** saves the scene if it has unsaved changes (after asking) and sends it to the PC picked.
+- **Stop the render on …** appears for a busy PC and asks before stopping, naming the scene and its owner.
+- Dark and light theme, interface in English, Ukrainian and Russian.
+
+## The render PC
+
+```
+"C:\Program Files\Autodesk\3ds Max 2024\Python\python.exe" src\agent.py --name Render-01
+```
+
+Runs on the Python that ships with 3ds Max; nothing else to install. Options: `--port` (47800), `--bind` (0.0.0.0), `--max-version` (2024), `--token` (a shared secret the panel must send; optional).
+
+It has to run in the session of a logged-in user, because 3ds Max needs a desktop even when minimized.
+
+`Render-Scene.ps1` also works by itself, for a render on the machine you are at:
 
 ```
 powershell -ExecutionPolicy Bypass -File src\Render-Scene.ps1 -ScenePath "D:\Projects\scene.max"
 ```
-
-1. Starts its own minimized 3ds Max (an already open one is left alone).
-2. Opens the scene. Missing-texture and similar dialogs are suppressed.
-3. Opens the Scene Manager window and reads the setup list.
-4. Presses **Batch Render** in Scene Manager.
-5. Follows the progress window until the batch is over.
-6. Closes 3ds Max without saving the scene.
-
-Which setups are rendered is decided in the scene itself: Scene Manager renders the setups whose render switch (the teapot) is on. The script does not change that choice.
 
 Every run writes `run.log` and `result.json` to `%LOCALAPPDATA%\RemoteRender\runs\<time>\`.
 
@@ -34,19 +61,26 @@ Every run writes `run.log` and `result.json` to `%LOCALAPPDATA%\RemoteRender\run
 
 ## Requirements
 
-- Windows with Windows PowerShell 5.1 (built in), nothing else to install
-- 3ds Max 2024 (other versions: `-MaxVersion 2026` or `-MaxExe <path>`)
-- Pulze Scene Manager 2.6.3, signed in
-- a user logged in to Windows: 3ds Max needs a desktop, even minimized
+- 3ds Max 2024 on the render PCs (other versions: `--max-version`), 3ds Max 2021+ for the panel
+- Pulze Scene Manager 2.6.3, signed in, on the render PCs
+- the render PCs reachable from the workstations over a network
 
-## How it works
+## How the render is started
 
-Scene Manager 2.6.3 has no documented scripting interface for starting a batch render. Its window is a WebView2 page, so the script starts 3ds Max with WebView2 remote debugging on a local port and talks to the page over the DevTools protocol: it reads the setup rows, clicks the Batch Render button and watches the progress dialog. No mouse or keyboard input is simulated, so it works with 3ds Max minimized.
+Scene Manager 2.6.3 has no documented scripting interface for starting a batch render. Its window is a WebView2 page, so `Render-Scene.ps1` starts 3ds Max with WebView2 remote debugging on a local port and talks to the page over the DevTools protocol: it reads the setup rows, clicks the Batch Render button and watches the progress dialog. No mouse or keyboard input is simulated, so it works with 3ds Max minimized.
 
 This depends on the layout of the Scene Manager 2.6.3 window. Scene Manager 3 has a real local API; the plan is to switch to it once version 3 is released as stable.
 
+## Tests
+
+```
+pwsh tests\run_tests.ps1 -Years 2024,2026
+```
+
+Runs the panel inside 3dsmaxbatch against two real agents whose render step is replaced by a stand-in, and writes pictures of the panel to `tests\out`.
+
 ## Status
 
-Tested on one machine with 3ds Max 2024, Corona and Scene Manager 2.6.3.
+Tested on one machine: the panel in 3ds Max 2024 and 2026 (headless), the agent and the render with 3ds Max 2024, Corona and Scene Manager 2.6.3.
 
-Not done yet: receiving the command over the network, a queue for several render PCs, a window on the workstation to start and watch renders.
+Not done yet: an installer for the panel and for the agent (autostart, firewall rule), a first run across two real machines, a queue per render PC.
