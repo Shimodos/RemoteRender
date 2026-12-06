@@ -1,5 +1,5 @@
 """
-Remote Render for 3ds Max  (a0.004)
+Remote Render for 3ds Max  (a0.005)
 
 Floating Qt panel that sends the scene you have open to a render PC:
   - a list of the render PCs with what each is doing right now
@@ -39,7 +39,7 @@ except ImportError:                         # 3ds Max 2021 - 2024
 import qtmax
 from pymxs import runtime as rt
 
-VERSION = "a0.004"
+VERSION = "a0.005"
 OBJECT_NAME = "ADToolsRemoteRender"
 DEFAULT_PORT = 47800
 POLL_MS = 3000                              # how often the render PCs are asked

@@ -26,11 +26,12 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "a0.004"
+VERSION = "a0.005"
 DEFAULT_PORT = 47800
 FINGERPRINT_CHUNK = 1024 * 1024             # the first and the last megabyte of the file
 SYNC_TIMEOUT = 60 * 60                      # seconds to wait for the scene to arrive
@@ -39,6 +40,7 @@ LOG_LINES = 40                              # of the render's log kept with a jo
 HERE = os.path.dirname(os.path.abspath(__file__))
 RENDER_SCRIPT = os.path.join(HERE, "Render-Scene.ps1")
 CREATE_NO_WINDOW = 0x08000000
+SW_SHOWMINNOACTIVE = 7
 
 
 def fingerprint(path):
@@ -183,11 +185,22 @@ class Agent(object):
             return
 
         self._update(state="starting", started_at=now(), message="Opening the scene in 3ds Max")
-        command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                   "-File", RENDER_SCRIPT, "-ScenePath", scene, "-MaxVersion", self.max_version]
+        # The script runs the way it does when somebody starts it by hand: in a console
+        # window of its own (minimized), nothing piped. Started without a console and with
+        # its output piped to the agent, the render it launched was seen to abort in Corona
+        # on a render PC where the same script run by hand rendered fine. So the agent
+        # follows the run by reading a copy of the script's log instead.
+        handle, log_copy = tempfile.mkstemp(prefix="remoterender_", suffix=".log")
+        os.close(handle)
+        command = ["powershell.exe", "-ExecutionPolicy", "Bypass",
+                   "-File", RENDER_SCRIPT, "-ScenePath", scene, "-MaxVersion", self.max_version,
+                   "-LogCopy", log_copy]
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = SW_SHOWMINNOACTIVE
         try:
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       creationflags=CREATE_NO_WINDOW)
+            process = subprocess.Popen(command, creationflags=subprocess.CREATE_NEW_CONSOLE,
+                                       startupinfo=startup)
         except OSError as error:
             self._finish("error", "could not start the render script: {}".format(error))
             return
@@ -195,16 +208,35 @@ class Agent(object):
             self.process = process
 
         final = ""
-        for raw in process.stdout:
-            line = raw.decode("utf-8", "replace").strip()
-            if not line:
-                continue
-            print("  " + line, flush=True)
-            final = self.read_line(line) or final
-            with self.lock:                 # the last lines travel to the panel with the status
-                if self.job is not None:
-                    self.job["log"] = (self.job.get("log", []) + [line])[-LOG_LINES:]
+        pending = b""
+        offset = 0
+        while True:
+            ended = process.poll() is not None          # asked before reading: no line is lost
+            try:
+                with open(log_copy, "rb") as log:       # not kept open between the readings
+                    log.seek(offset)
+                    fresh = log.read()
+            except OSError:
+                fresh = b""
+            offset += len(fresh)
+            *lines, pending = (pending + fresh).split(b"\n")
+            for raw in lines:
+                line = raw.decode("utf-8-sig", "replace").strip()
+                if not line:
+                    continue
+                print("  " + line, flush=True)
+                final = self.read_line(line) or final
+                with self.lock:             # the last lines travel to the panel with the status
+                    if self.job is not None:
+                        self.job["log"] = (self.job.get("log", []) + [line])[-LOG_LINES:]
+            if ended:
+                break
+            time.sleep(0.5)
         code = process.wait()
+        try:
+            os.remove(log_copy)
+        except OSError:
+            pass
 
         if self.cancelled:
             self._finish("cancelled", "cancelled")

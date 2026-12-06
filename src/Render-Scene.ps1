@@ -32,7 +32,9 @@ param(
     # Seconds to wait between the setups showing up and pressing Batch Render. A render started
     # the second the scene is open was seen to abort in Corona while it parsed the scene
     # ("An exception occurred while rendering" in Max.log); started 60 s later it went through.
-    [int] $SettleSeconds = 60
+    [int] $SettleSeconds = 60,
+    # A second file to write the log lines to; the agent follows the run by reading it.
+    [string] $LogCopy
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +59,16 @@ function Write-Log([string] $Message) {
     $line = '{0} {1}' -f (Get-Date -Format 'HH:mm:ss'), $Message
     Write-Host $line
     Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8
+    if ($LogCopy) {
+        # Opened so that a reader of the file never blocks the write (Add-Content fails
+        # while another process has the file open).
+        try {
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($line + "`r`n")
+            $stream = New-Object System.IO.FileStream($LogCopy, [System.IO.FileMode]::Append,
+                [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+            try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Close() }
+        } catch { }
+    }
 }
 
 function Stop-OwnMax {
